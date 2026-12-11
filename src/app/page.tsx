@@ -57,6 +57,9 @@ export default function HomePage() {
   const [sightHeading, setSightHeading] = useState('N');
   const [sightNotes, setSightNotes] = useState('');
   const [sightPhoto, setSightPhoto] = useState<File | null>(null);
+  // Estados CU4: Foto del reencuentro por alerta
+  const [reunionPhotos, setReunionPhotos] = useState<Record<string, File | null>>({});
+
 
   const uploadPhoto = async (file: File | null, folder: string): Promise<string | null> => {
     if (!file) return null;
@@ -223,19 +226,31 @@ export default function HomePage() {
     }
   }
 
-  // Handler CU4
+    // Handler CU4 con foto feliz del reencuentro
   async function handleMarkReunion(alertId: string, closeToken?: string) {
     setLoading(true);
     setBanner(null);
     try {
+      const file = reunionPhotos[alertId] || null;
+      const reunionPhotoUrl = await uploadPhoto(file, 'reunions');
+
       const res = await fetch('/api/alerts/reunion', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ alert_id: alertId, close_token: closeToken }),
+        body: JSON.stringify({
+          alert_id: alertId,
+          close_token: closeToken,
+          reunion_photo_url: reunionPhotoUrl,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
-      setBanner(`🎉 CU4 completado: ¡${data.pet_name} marcada como ENCONTRADA! La alerta pasó a verde en el mapa.`);
+      setBanner(
+        `🎉 CU4 completado: ¡${data.pet_name} marcada como ENCONTRADA!${
+          reunionPhotoUrl ? ' Foto del reencuentro publicada en la galería.' : ' La alerta pasó a verde en el mapa.'
+        }`
+      );
+      setReunionPhotos((prev) => ({ ...prev, [alertId]: null }));
       await refreshAll();
     } catch (err: unknown) {
       setBanner(`❌ ${err instanceof Error ? err.message : 'Error cerrando caso'}`);
@@ -243,6 +258,7 @@ export default function HomePage() {
       setLoading(false);
     }
   }
+
 
   const metrics = useMemo(() => {
     const active = alerts.filter((a) => a.status === 'activo').length;
@@ -543,12 +559,12 @@ export default function HomePage() {
             </form>
           )}
 
-          {/* CU4: REENCUENTRO Y CIERRE DE CASO */}
+          {/* CU4: REENCUENTRO Y CIERRE DE CASO CON FOTO FELIZ */}
           {tab === 'cu4-reencuentro' && (
             <div className="space-y-3">
               <h2 className="font-bold text-base">CU4 · Reencuentro y Cierre de Caso</h2>
               <p className="text-xs text-neutral-500">
-                Confirma el reencuentro en 1 clic (equivalente al enlace rápido enviado por WhatsApp/SMS) para actualizar el mapa y los indicadores.
+                Sube una foto del reencuentro con tu mascota para inspirar a la comunidad y confirma el cierre en 1 clic.
               </p>
 
               {alerts.filter((a) => a.status === 'activo').length === 0 ? (
@@ -560,19 +576,40 @@ export default function HomePage() {
                   {alerts
                     .filter((a) => a.status === 'activo')
                     .map((a) => (
-                      <div key={a.id} className="p-3 rounded-xl border border-orange-200 bg-orange-50/40 flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="font-bold text-sm truncate">🐾 {a.pet_name}</p>
-                          <p className="text-[11px] text-neutral-500 capitalize">{a.species} · {a.description || 'Sin señas'}</p>
+                      <div key={a.id} className="p-3 rounded-xl border border-orange-200 bg-orange-50/40 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-bold text-sm truncate">🐾 {a.pet_name}</p>
+                            <p className="text-[11px] text-neutral-500 capitalize">
+                              {a.species} · {a.description || 'Sin señas'}
+                            </p>
+                          </div>
+                          <button
+                            disabled={loading}
+                            type="button"
+                            onClick={() => handleMarkReunion(a.id, a.close_token)}
+                            className="shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-2 rounded-xl text-xs shadow"
+                          >
+                            {loading ? 'Guardando...' : '🎉 ¡Ya apareció!'}
+                          </button>
                         </div>
-                        <button
-                          disabled={loading}
-                          type="button"
-                          onClick={() => handleMarkReunion(a.id, a.close_token)}
-                          className="shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-2 rounded-xl text-xs shadow"
-                        >
-                          🎉 ¡Ya apareció!
-                        </button>
+
+                        <div className="pt-2 border-t border-orange-200/70">
+                          <label className="block text-[11px] font-semibold text-emerald-800 mb-1">
+                            📸 Foto del reencuentro con el tutor (opcional)
+                          </label>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) =>
+                              setReunionPhotos((prev) => ({
+                                ...prev,
+                                [a.id]: e.target.files?.[0] || null,
+                              }))
+                            }
+                            className="text-[11px] w-full"
+                          />
+                        </div>
                       </div>
                     ))}
                 </div>
@@ -602,30 +639,49 @@ export default function HomePage() {
             <div className="bg-white p-4 rounded-2xl border border-orange-100 shadow-sm">
               <h3 className="font-bold text-sm mb-2">Alertas y Reencuentros ({alerts.length})</h3>
               <div className="space-y-2 max-h-64 overflow-y-auto">
-                {alerts.map((a) => (
-                  <div key={a.id} className="flex items-center gap-3 p-2.5 rounded-xl border border-orange-100">
-                    {a.photo_url ? (
-                      <img src={a.photo_url} alt={a.pet_name} className="w-12 h-12 rounded-xl object-cover" />
-                    ) : (
-                      <div className="w-12 h-12 rounded-xl bg-orange-100 flex items-center justify-center text-lg">🐾</div>
-                    )}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-1">
-                        <p className="font-bold text-xs truncate">{a.pet_name}</p>
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                            a.status === 'encontrada'
-                              ? 'bg-emerald-100 text-emerald-700'
-                              : 'bg-red-100 text-red-700'
-                          }`}
-                        >
-                          {a.status === 'encontrada' ? 'Encontrada' : 'Extraviada'}
-                        </span>
+                {alerts.map((a) => {
+                  const displayPhoto =
+                    a.status === 'encontrada' && a.reunion_photo_url ? a.reunion_photo_url : a.photo_url;
+                  return (
+                    <div
+                      key={a.id}
+                      className={`flex items-center gap-3 p-2.5 rounded-xl border ${
+                        a.status === 'encontrada' ? 'border-emerald-200 bg-emerald-50/40' : 'border-orange-100'
+                      }`}
+                    >
+                      {displayPhoto ? (
+                        <img src={displayPhoto} alt={a.pet_name} className="w-12 h-12 rounded-xl object-cover" />
+                      ) : (
+                        <div className="w-12 h-12 rounded-xl bg-orange-100 flex items-center justify-center text-lg">🐾</div>
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-1">
+                          <p className="font-bold text-xs truncate">{a.pet_name}</p>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                              a.status === 'encontrada'
+                                ? 'bg-emerald-100 text-emerald-700'
+                                : 'bg-red-100 text-red-700'
+                            }`}
+                          >
+                            {a.status === 'encontrada' ? '🎉 Encontrada' : 'Extraviada'}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-neutral-500 truncate">{a.description || a.species}</p>
+                        {a.status === 'encontrada' && a.reunion_photo_url && (
+                          <a
+                            href={a.reunion_photo_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-block mt-1 text-[10px] font-bold text-emerald-700 hover:underline"
+                          >
+                            ❤️ Ver foto del reencuentro
+                          </a>
+                        )}
                       </div>
-                      <p className="text-[11px] text-neutral-500 truncate">{a.description || a.species}</p>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 

@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/server';
 
-
 export async function GET() {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
     return NextResponse.json(
@@ -12,7 +11,7 @@ export async function GET() {
 
   const { data, error } = await supabaseAdmin
     .from('lost_alerts')
-    .select('id, pet_id, pet_name, species, description, photo_url, public_lat, public_lng, status, close_token, created_at, found_at')
+    .select('id, pet_id, pet_name, species, description, photo_url, reunion_photo_url, public_lat, public_lng, status, close_token, created_at, found_at')
     .in('status', ['activo', 'encontrada'])
     .order('created_at', { ascending: false });
 
