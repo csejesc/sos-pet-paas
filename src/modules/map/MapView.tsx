@@ -3,16 +3,43 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import type { PublicAlert } from '@/modules/alerts/types';
+
+export interface AlertItem {
+  id: string;
+  pet_name: string;
+  species: 'perro' | 'gato' | 'otro';
+  description: string | null;
+  photo_url: string | null;
+  public_lat: number;
+  public_lng: number;
+  status: 'activo' | 'encontrada' | 'inactiva';
+  close_token?: string;
+}
+
+export interface SightingItem {
+  id: string;
+  alert_id: string | null;
+  photo_url: string | null;
+  notes: string | null;
+  direction_heading: string | null;
+  lat: number;
+  lng: number;
+  ia_similarity_score: number | null;
+}
+
+const ARROWS: Record<string, string> = {
+  N: '⬆️', NE: '↗️', E: '➡️', SE: '↘️', S: '⬇️', SO: '↙️', O: '⬅️', NO: '↖️',
+};
 
 interface Props {
-  alerts: PublicAlert[];
-  selectedCoords: { lat: number; lng: number } | null;
+  alerts: AlertItem[];
+  sightings: SightingItem[];
+  selectedCoords: { lat: number; lng: number };
   activeGeofence: { lat: number; lng: number; radius: number } | null;
   onPickLocation: (coords: { lat: number; lng: number }) => void;
 }
 
-export default function MapView({ alerts, selectedCoords, activeGeofence, onPickLocation }: Props) {
+export default function MapView({ alerts, sightings, selectedCoords, activeGeofence, onPickLocation }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
@@ -34,7 +61,6 @@ export default function MapView({ alerts, selectedCoords, activeGeofence, onPick
       onPickLocation({ lat: e.latlng.lat, lng: e.latlng.lng });
     });
 
-    // Garantiza renderizado correcto en desktop y mobile
     const timer = setTimeout(() => map.invalidateSize(), 150);
     return () => {
       clearTimeout(timer);
@@ -50,34 +76,54 @@ export default function MapView({ alerts, selectedCoords, activeGeofence, onPick
 
     group.clearLayers();
 
-    // Renderizar alertas activas con radio de privacidad de 300 m
+    // 1. Alertas de extravío (rojo) y Reencuentros (verde)
     alerts.forEach((a) => {
+      const isFound = a.status === 'encontrada';
       L.circle([a.public_lat, a.public_lng], {
         radius: 300,
-        color: '#E5484D',
-        fillColor: '#FF7A45',
-        fillOpacity: 0.18,
+        color: isFound ? '#10B981' : '#E5484D',
+        fillColor: isFound ? '#10B981' : '#FF7A45',
+        fillOpacity: 0.2,
         weight: 2,
       })
         .bindPopup(
-          `<strong>🐾 ${a.pet_name}</strong> (${a.species})<br/>${a.description || 'Sin señas'}<br/><small>Zona aproximada (300 m)</small>`
+          `<strong>${isFound ? '🎉 Reencontrada:' : '🚨 Extraviada:'} ${a.pet_name}</strong> (${a.species})<br/>
+           ${a.description || 'Sin señas adicionales'}<br/>
+           <small>${isFound ? 'Caso cerrado con éxito' : 'Radio de privacidad: 300 m'}</small>`
         )
         .addTo(group);
     });
 
-    // Punto seleccionado para nuevo reporte
-    if (selectedCoords) {
-      L.circleMarker([selectedCoords.lat, selectedCoords.lng], {
-        radius: 8,
-        color: '#FF7A45',
-        fillColor: '#FF7A45',
+    // 2. Avistamientos comunitarios con flecha direccional (CU3)
+    sightings.forEach((s) => {
+      const arrow = s.direction_heading ? ARROWS[s.direction_heading] || '🧭' : '👀';
+      L.circleMarker([s.lat, s.lng], {
+        radius: 9,
+        color: '#1D4ED8',
+        fillColor: '#3B82F6',
         fillOpacity: 0.9,
+        weight: 2,
       })
-        .bindTooltip('Ubicación seleccionada para reporte')
+        .bindPopup(
+          `<strong>${arrow} Avistamiento Comunitario</strong><br/>
+           ${s.direction_heading ? `Dirección: <b>${s.direction_heading}</b><br/>` : ''}
+           ${s.ia_similarity_score ? `Similitud IA-Match: <b>${s.ia_similarity_score}%</b><br/>` : ''}
+           ${s.notes || 'Sin observaciones'}`
+        )
         .addTo(group);
-    }
+    });
 
-    // Cerco Geo-Fence recién activado (2 km)
+    // 3. Punto actual seleccionado en el mapa
+    L.circleMarker([selectedCoords.lat, selectedCoords.lng], {
+      radius: 7,
+      color: '#111827',
+      fillColor: '#F59E0B',
+      fillOpacity: 1,
+    })
+      .bindTooltip('Punto seleccionado')
+      .addTo(group);
+
+    // 4. Cerco Geo-Fence de 2 km
     if (activeGeofence) {
       L.circle([activeGeofence.lat, activeGeofence.lng], {
         radius: activeGeofence.radius,
@@ -88,7 +134,7 @@ export default function MapView({ alerts, selectedCoords, activeGeofence, onPick
       }).addTo(group);
       map.flyTo([activeGeofence.lat, activeGeofence.lng], 14);
     }
-  }, [alerts, selectedCoords, activeGeofence]);
+  }, [alerts, sightings, selectedCoords, activeGeofence]);
 
   return <div ref={containerRef} className="h-[460px] w-full rounded-2xl border border-orange-200 shadow-sm z-0" />;
 }
