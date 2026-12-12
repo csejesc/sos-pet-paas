@@ -2,6 +2,11 @@
   "name": "sos-pet-paas",
   "version": "0.1.0",
   "private": true,
+    "author": {
+    "name": "Jesc Lesther Farfán Franco",
+    "url": "https://github.com/csejesc"
+  },
+  "license": "SEE LICENSE IN LICENSE",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
